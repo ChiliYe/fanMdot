@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2020",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "vite/client",
+      "node"
+    ],
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "paths": {
+      "@inject/public/*": [
+        "./inject/public/*"
+      ],
+      "@inject/private/*": [
+        "./inject/private/*"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "tests",
+    "resources/i18n",
+    "inject/public/i18n",
+    "inject/private/i18n",
+    "vite.config.ts"
+  ]
+}

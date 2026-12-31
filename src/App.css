@@ -1,0 +1,75 @@
+.app {
+  width: min(100% - 48px, 960px);
+  margin: 0 auto;
+  padding: 88px 0;
+}
+
+.app-header {
+  margin-bottom: 36px;
+}
+
+.eyebrow,
+.pixi-toolbar {
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+}
+
+.eyebrow {
+  color: #a99cff;
+}
+
+h1 {
+  margin: 12px 0 8px;
+  font-size: clamp(40px, 7vw, 64px);
+  letter-spacing: -0.06em;
+}
+
+.app-header p {
+  margin: 0;
+  color: #a5a4b2;
+  font-size: 16px;
+}
+
+.pixi-panel {
+  overflow: hidden;
+  border: 1px solid #2b2d3a;
+  border-radius: 16px;
+  background: #171a24;
+}
+
+.pixi-toolbar {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #2b2d3a;
+  color: #a5a4b2;
+}
+
+.pixi-canvas {
+  position: relative;
+  height: min(56vh, 440px);
+  min-height: 280px;
+}
+
+.pixi-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pixi-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: #ff9eae;
+}
+
+@media (max-width: 600px) {
+  .app {
+    width: min(100% - 32px, 960px);
+    padding: 56px 0;
+  }
+}
