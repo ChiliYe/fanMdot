@@ -1,0 +1,181 @@
+name: Build release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semver version without the leading v (for example 1.2.3)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: release
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          semver_re='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?(\+([0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*))?$'
+
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            version="$INPUT_VERSION"
+            if [[ ! "$version" =~ $semver_re ]]; then
+              echo "::error::Version must be valid Semver without a leading v."
+              exit 1
+            fi
+            tag="v$version"
+          else
+            tag="$GITHUB_REF_NAME"
+            if [[ "$tag" != v* ]]; then
+              echo "::error::Release tag must start with v."
+              exit 1
+            fi
+            version="${tag#v}"
+            if [[ ! "$version" =~ $semver_re ]]; then
+              echo "::error::Tag must match v<semver>."
+              exit 1
+            fi
+          fi
+
+          git fetch --force origin "refs/tags/$tag:refs/tags/$tag"
+          version_core="${version%%+*}"
+          prerelease=false
+          if [[ "$version_core" == *-* ]]; then
+            prerelease=true
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: resolve
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-latest
+            bundles: nsis,msi
+          - platform: linux
+            runner: ubuntu-24.04
+            bundles: appimage,deb
+          - platform: macos
+            runner: macos-latest
+            bundles: dmg
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            librsvg2-dev \
+            patchelf \
+            wget
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Cache Vite optimized dependencies
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.vite
+          key: vite-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            vite-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Set app version from tag
+        shell: bash
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: printf '{"version":"%s"}\n' "$VERSION" > "$RUNNER_TEMP/tauri-version.json"
+
+      - name: Build application bundles
+        shell: bash
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+        run: >-
+          npm run tauri -- build --ci --no-sign
+          --bundles "$BUNDLES"
+          --config "$RUNNER_TEMP/tauri-version.json"
+
+      - name: Upload application bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: fanmdot-${{ matrix.platform }}-${{ needs.resolve.outputs.version }}
+          path: src-tauri/target/release/bundle/
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download platform bundles
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fanmdot-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.resolve.outputs.tag }}
+          name: fanMdot ${{ needs.resolve.outputs.version }}
+          generate_release_notes: true
+          prerelease: ${{ needs.resolve.outputs.prerelease }}
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: release-assets/**/*
