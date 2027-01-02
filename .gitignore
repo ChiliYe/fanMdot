@@ -29,5 +29,9 @@ dist/
 #.idea/
 src-tauri/target
 
+# vattir
+/inject/private/*
+!/inject/private/README.md
+
 # vim
 *.vim
